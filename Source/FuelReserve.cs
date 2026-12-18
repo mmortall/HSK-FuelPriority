@@ -40,16 +40,26 @@ public static class FuelReserve {
   var why=BlockReason(t);
   if(why!=null){ JobFailReason.Is(why); result=false; }
  }
+ // Auto role from the def. Cooking or medicine benches, heaters and coolers, hot-water boilers and medical bed facilities hold the reserve;
+ // other benches wait for it; generators, lamps and machines that only warm a little are left alone.
  public static FuelRole RoleOf(ThingDef def){
   if(roles.TryGetValue(def,out var r))return r;
   var recipes=def.AllRecipes;
+  var comps=def.comps.Where(c=>c.compClass!=null).ToList();
+  bool Has<T>()=>comps.Any(c=>typeof(T).IsAssignableFrom(c.compClass));
   if(recipes!=null&&recipes.Count>0)
    r=recipes.Any(rc=>rc.products!=null&&rc.products.Any(p=>p.thingDef!=null&&(p.thingDef.IsNutritionGivingIngestible&&!p.thingDef.IsDrug||p.thingDef.IsMedicine)))?FuelRole.Priority:FuelRole.Craft;
-  else if(def.comps.Any(c=>c.compClass!=null&&(typeof(CompHeatPusher).IsAssignableFrom(c.compClass)||typeof(CompTempControl).IsAssignableFrom(c.compClass)||c.compClass.Name=="CompHeatPusherAdvanced")))
-   r=FuelRole.Priority;
-  else r=FuelRole.Other;
+  else if(Has<CompPowerPlant>()||comps.Any(c=>c.compClass.Name.StartsWith("CompPowerPlant")))r=FuelRole.Other;
+  else if(Has<CompTempControl>()||comps.Any(c=>c.compClass.Name=="CompBoiler")||MedicalFacility(def))r=FuelRole.Priority;
+  else r=Math.Abs(HeatOf(comps))>=(Has<CompPowerTrader>()?HeaterMachine:Heater)?FuelRole.Priority:FuelRole.Other;
   return roles[def]=r;
  }
+ // Heat per second at or above which a building counts as a heater or cooler: torches and candles give ~3.5, a campfire 21.
+ public const float Heater=9f, HeaterMachine=50f;
+ // Largest heatPerSecond of any heat comp, vanilla or modded (SK's CompHeatPusherAdvanced keeps it in its own props class).
+ public static float Heat(ThingDef def)=>HeatOf(def.comps);
+ static float HeatOf(IEnumerable<CompProperties> comps)=>comps.Select(c=>AccessTools.Field(c.GetType(),"heatPerSecond")?.GetValue(c) is float f?f:0f).DefaultIfEmpty(0f).OrderByDescending(h=>Math.Abs(h)).First();
+ static bool MedicalFacility(ThingDef def)=>def.HasComp(typeof(CompFacility))&&DefDatabase<ThingDef>.AllDefs.Any(b=>b.IsBed&&b.GetCompProperties<CompProperties_AffectedByFacilities>()?.linkableFacilities?.Contains(def)==true);
  static bool IsSk(CompRefuelable c)=>SkComp!=null&&SkComp.IsInstanceOfType(c);
  // Fuel kinds this building would take right now.
  public static HashSet<ThingDef> FuelDefs(CompRefuelable c){
