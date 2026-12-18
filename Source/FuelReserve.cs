@@ -7,8 +7,10 @@ using Verse;
 using Verse.AI;
 namespace HSKFuelPriority;
 // Fuel goes to kitchen, medicine and climate first, craft last.
-// A craft bench (work table with no meal or medicine recipe; drug recipes do not count) is not auto-refueled when that would
-// leave less of its fuel on the map than one refill of every priority building that burns the same fuel.
+// A craft bench (work table with no meal or medicine recipe; drug recipes do not count) is not auto-refueled when the fuel it
+// may take, less one refill of every priority building that burns the same kinds, cannot fill it. The reserve is per fuel kind:
+// a kind no priority building accepts (peat for a kiln) is never held back, and a craft bench takes such kinds first.
+// An empty bench with bills to do is always refueled, so the reserve never makes crafting impossible.
 // Priority: work tables that cook food or make medicine (stoves, campfires, grills) and non-workbench buildings
 // that heat or cool (heaters, fireplaces, coolers). Everything else (generators, lamps) is not touched.
 // A forced (right-click) refuel is never blocked. The player can override the role per building (FuelPriority.cs).
@@ -29,6 +31,10 @@ public static class FuelReserve {
    h.Patch(AccessTools.Method(typeof(RefuelWorkGiverUtility),nameof(RefuelWorkGiverUtility.CanRefuel)),postfix:post);
    var sk=AccessTools.Method("SK.FueledBuildingUtility:CanRefuel");
    if(sk!=null)h.Patch(sk,postfix:new HarmonyMethod(typeof(FuelReserve),nameof(PostfixSk)));
+   var best=AccessTools.Method(typeof(RefuelWorkGiverUtility),"FindBestFuel");
+   if(best!=null)h.Patch(best,postfix:new HarmonyMethod(typeof(FuelReserve),nameof(BestFuel)));
+   var skBest=AccessTools.Method("SK.FueledBuildingUtility:FindBestFuel");
+   if(skBest!=null)h.Patch(skBest,postfix:new HarmonyMethod(typeof(FuelReserve),nameof(BestFuelSk)));
   }catch(Exception e){ Log.Error("[HSK-FuelPriority] fuel reserve patch failed: "+e); }
  }
  static void Postfix(ref bool __result,Thing t,bool forced){
@@ -39,6 +45,32 @@ public static class FuelReserve {
  static void Apply(ref bool result,Thing t){
   var why=BlockReason(t);
   if(why!=null){ JobFailReason.Is(why); result=false; }
+ }
+ // A craft bench burns fuel no priority building wants before fuel it shares with them.
+ static void BestFuel(Pawn pawn,Thing refuelable,ref Thing __result)=>Prefer(pawn,refuelable,999f,ref __result);
+ static void BestFuelSk(Pawn pawn,object fueled,ref Thing __result){
+  if(fueled is ThingComp tc)Prefer(pawn,tc.parent,AccessTools.Field(SkComp,"ingredientSearchRadius")?.GetValue(fueled) is float r?r:999f,ref __result);
+ }
+ static void Prefer(Pawn pawn,Thing b,float radius,ref Thing result){
+  if(result==null||b?.Map==null||FuelPriority.Role(b)!=FuelRole.Craft)return;
+  var c=b.TryGetComp<CompRefuelable>(); if(c==null)return;
+  var shared=PriorityFuels(b.Map);
+  if(!shared.Contains(result.def))return;
+  var own=FuelDefs(c).Where(d=>!shared.Contains(d)).ToList();
+  if(own.Count==0)return;
+  var root=b.def.hasInteractionCell?b.InteractionCell:b.Position;
+  var alt=GenClosest.ClosestThingReachable(root,b.Map,ThingRequest.ForGroup(ThingRequestGroup.HaulableEver),PathEndMode.ClosestTouch,TraverseParms.For(pawn),radius,
+   x=>own.Contains(x.def)&&x.stackCount>0&&!x.IsForbidden(pawn)&&pawn.CanReserve(x));
+  if(alt!=null)result=alt;
+ }
+ // Fuel kinds some auto-refueled priority building on this map can take right now.
+ public static HashSet<ThingDef> PriorityFuels(Map map){
+  var set=new HashSet<ThingDef>();
+  foreach(var b in map.listerBuildings.allBuildingsColonist){
+   var c=b.GetComp<CompRefuelable>();
+   if(c!=null&&c.allowAutoRefuel&&FuelPriority.Role(b)==FuelRole.Priority)set.UnionWith(FuelDefs(c));
+  }
+  return set;
  }
  // Auto role from the def. Cooking or medicine benches, heaters and coolers, hot-water boilers and medical bed facilities hold the reserve;
  // other benches wait for it; generators, lamps and machines that only warm a little are left alone.
@@ -100,12 +132,16 @@ public static class FuelReserve {
   if(c==null)return null;
   int now=Find.TickManager.TicksGame;
   if(cache.TryGetValue(c,out var hit)&&now-hit.tick<CacheTicks)return hit.why;
-  var defs=FuelDefs(c);
-  int reserve=Reserve(t.Map,defs);
   string why=null;
-  if(reserve>0){
-   int stock=Stock(t.Map,defs);
-   if(stock-Need(c)<reserve)why="HSKFP_Reason".Translate(stock,reserve,Need(c));
+  if(!(c.HasFuel==false&&t is Building_WorkTable wt&&wt.billStack.AnyShouldDoNow)){
+   var defs=FuelDefs(c);
+   var shared=new HashSet<ThingDef>(defs.Where(PriorityFuels(t.Map).Contains));
+   int reserve=shared.Count>0?Reserve(t.Map,shared):0;
+   if(reserve>0){
+    int sharedStock=Stock(t.Map,shared), stock=Stock(t.Map,defs), need=Need(c);
+    int free=stock-sharedStock+Math.Max(0,sharedStock-reserve);
+    if(free<need)why="HSKFP_Reason".Translate(stock,reserve,need);
+   }
   }
   if(cache.Count>512)cache.Clear();
   cache[c]=(now,why);
