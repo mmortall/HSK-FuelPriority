@@ -4,7 +4,7 @@
   <author>mmortall</author>
   <packageId>mmortall.hsk.fuelpriority</packageId>
   <supportedVersions><li>1.7</li></supportedVersions>
-  <description>Fuel goes to kitchen, medicine and climate before craft. A craft bench (kiln, furnace, forge...) is not auto-refueled when that would leave less of its fuel on the map than one full refill of every cooking table, medicine bench, heater and cooler that burns the same fuel. Generators and lamps are not touched. A manual (right-click) refuel always works. The bench tooltip shows stock, reserve and need.</description>
+  <description>Fuel goes to kitchen, medicine and climate before craft. A craft bench (kiln, furnace, forge...) is not auto-refueled when that would leave less of its fuel on the map than one full refill of every cooking table, medicine bench, heater and cooler that burns the same fuel. Generators and lamps are not touched. A manual (right-click) refuel always works. The bench tooltip shows stock, reserve and need. A "Fuel priority" button on every fueled building overrides this: Auto (by building type), High (never held back, refueled first), Normal, Low (waits like a craft bench). Select several buildings to set them all.</description>
   <modDependencies>
     <li><packageId>brrainz.harmony</packageId><displayName>Harmony</displayName></li>
   </modDependencies>

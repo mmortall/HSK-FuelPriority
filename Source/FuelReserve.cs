@@ -11,7 +11,7 @@ namespace HSKFuelPriority;
 // leave less of its fuel on the map than one refill of every priority building that burns the same fuel.
 // Priority: work tables that cook food or make medicine (stoves, campfires, grills) and non-workbench buildings
 // that heat or cool (heaters, fireplaces, coolers). Everything else (generators, lamps) is not touched.
-// A forced (right-click) refuel is never blocked.
+// A forced (right-click) refuel is never blocked. The player can override the role per building (FuelPriority.cs).
 public enum FuelRole { Other, Priority, Craft }
 [StaticConstructorOnStartup]
 public static class FuelReserve {
@@ -22,7 +22,6 @@ public static class FuelReserve {
  static readonly Dictionary<ThingDef,FuelRole> roles=new();
  static readonly Dictionary<CompRefuelable,(int tick,string why)> cache=new();
  const int CacheTicks=120;
- public const string Reason="топливо в резерве для кухни, медицины и климата";
  static FuelReserve(){
   try{
    var h=new Harmony("mmortall.hsk.localfixes.fuelreserve");
@@ -75,7 +74,7 @@ public static class FuelReserve {
   float total=0f;
   foreach(var b in map.listerBuildings.allBuildingsColonist){
    var c=b.GetComp<CompRefuelable>();
-   if(c==null||!c.allowAutoRefuel||RoleOf(b.def)!=FuelRole.Priority)continue;
+   if(c==null||!c.allowAutoRefuel||FuelPriority.Role(b)!=FuelRole.Priority)continue;
    var own=FuelDefs(c);
    if(!own.Overlaps(defs))continue;
    float want=Items(c,c.TargetFuelLevel);
@@ -86,7 +85,7 @@ public static class FuelReserve {
  }
  public static void ResetCache()=>cache.Clear();
  public static string BlockReason(Thing t){
-  if(t?.Map==null||RoleOf(t.def)!=FuelRole.Craft)return null;
+  if(t?.Map==null||FuelPriority.Role(t)!=FuelRole.Craft)return null;
   var c=t.TryGetComp<CompRefuelable>();
   if(c==null)return null;
   int now=Find.TickManager.TicksGame;
@@ -96,7 +95,7 @@ public static class FuelReserve {
   string why=null;
   if(reserve>0){
    int stock=Stock(t.Map,defs);
-   if(stock-Need(c)<reserve)why=$"{Reason}: на складе {stock}, а нужно {reserve} в резерв и {Need(c)} на эту заправку";
+   if(stock-Need(c)<reserve)why="HSKFP_Reason".Translate(stock,reserve,Need(c));
   }
   if(cache.Count>512)cache.Clear();
   cache[c]=(now,why);

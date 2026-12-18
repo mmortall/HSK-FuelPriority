@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <HSKFP_Label>Fuel priority: {0}</HSKFP_Label>
+  <HSKFP_Desc>Choose which buildings get fuel first.\n\nHigh: refueled first, never held back.\nNormal: refueled as usual.\nLow: waits while fuel is needed for kitchen, medicine and climate.\nAuto: chosen by building type (stoves, medicine and climate are High, other workbenches are Low).\n\nApplies to all selected buildings.</HSKFP_Desc>
+  <HSKFP_Auto>Auto</HSKFP_Auto>
+  <HSKFP_AutoIs>Auto ({0})</HSKFP_AutoIs>
+  <HSKFP_High>High</HSKFP_High>
+  <HSKFP_Normal>Normal</HSKFP_Normal>
+  <HSKFP_Low>Low</HSKFP_Low>
+  <HSKFP_Waiting>Waiting for fuel: {0}</HSKFP_Waiting>
+  <HSKFP_Reason>fuel is reserved for kitchen, medicine and climate: {0} in stock, {1} needed for the reserve and {2} for this refuel</HSKFP_Reason>
+</LanguageData>
